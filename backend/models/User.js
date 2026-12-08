@@ -12,8 +12,13 @@ const userSchema = new mongoose.Schema(
       match: /^\S+@\S+\.\S+$/,
     },
     password: { type: String, required: true, minlength: 8, select: false },
-    phone: { type: String, required: true, trim: true, maxlength: 30 },
-    role: { type: String, enum: ['patient', 'doctor'], default: 'patient', required: true },
+    phone: {
+      type: String,
+      required: true,
+      trim: true,
+      match: [/^\d{10}$/, 'Phone number must contain exactly 10 digits.'],
+    },
+    role: { type: String, enum: ['patient', 'doctor', 'admin'], default: 'patient', required: true },
   },
   { timestamps: true },
 );

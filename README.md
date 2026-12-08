@@ -158,7 +158,7 @@ Level 2); it does not currently return hypermedia links.
      "name": "Test Patient",
      "email": "patient@example.com",
      "password": "PatientPass123",
-     "phone": "5550101"
+     "phone": "9000000101"
    }
    ```
 
@@ -172,7 +172,7 @@ Level 2); it does not currently return hypermedia links.
    $env:DOCTOR_NAME = "Dr Example"
    $env:DOCTOR_EMAIL = "doctor@example.com"
    $env:DOCTOR_PASSWORD = "DoctorPass123"
-   $env:DOCTOR_PHONE = "5550102"
+   $env:DOCTOR_PHONE = "9000000102"
    $env:DOCTOR_SPECIALIZATION = "General medicine"
    $env:DOCTOR_CONSULTATION_FEE = "1000"
    npm run seed:doctor
@@ -197,7 +197,7 @@ Level 2); it does not currently return hypermedia links.
    and its `appointmentNo`; do not send a fee or patient ID.
 6. With the patient token, call `GET /appointments/my`, then
    `PATCH /appointments/<appointment _id>/cancel` to cancel. A second cancel
-   returns HTTP `409`. With the assigned doctor's token, call
+   returns HTTP `400`. With the assigned doctor's token, call
    `PATCH /appointments/<appointment _id>/status` with
    `{"status":"checked-in"}`, then `in-consultation`, then `completed`.
    Each transition must follow that order.
@@ -216,8 +216,104 @@ The doctor seeding command is `npm run seed:doctor`. Configure `MONGO_URI`,
 Task 3 does not replace the Task 1 demo sign-in or sample doctor list in the
 frontend. For end-to-end browser testing, a later frontend connection must use
 the backend login JWT in `AuthContext` and load real doctor profile IDs from
-`GET /doctors`. Task 4 can add any remaining business rules, such as stronger
-concurrent slot reservation guarantees and final clinic scheduling policies.
+`GET /doctors`.
+
+## Task 4: MongoDB schema, validation and appointment rules
+
+### MongoDB setup
+
+Run a local MongoDB server or provide an accessible MongoDB connection string.
+The backend reads `MONGO_URI`, `JWT_SECRET`, `PORT` and `CLIENT_URL` from
+`backend/.env`; `backend/.env.example` contains placeholders. The API waits for
+MongoDB to connect before listening. The local `.env` is ignored by Git.
+
+### Models and indexes
+
+All Mongoose models use timestamps.
+
+- **User:** required name, unique lowercase email, password excluded from normal
+  queries and JSON output, 10-digit phone validation, and role enum
+  `patient`, `doctor`, or `admin` (default `patient`).
+- **Doctor:** linked doctor user (retained for Task 3 authentication), required
+  name and specialization, consultation fee from `100` to `5000`, and
+  `isAvailable` defaulting to `true`.
+- **Appointment:** unique required `appointmentNo`; required patient and doctor
+  references, UTC-midnight date, time slot enum (`09:00` through `12:30` in
+  30-minute increments), visit type (`in-person` or `video`, default
+  `in-person`), non-negative fee, and status enum (`booked`, `checked-in`,
+  `in-consultation`, `completed`, `cancelled`; default `booked`).
+
+Appointment indexes are `{ doctorId: 1, date: 1, timeSlot: 1 }` and
+`{ patientId: 1, date: -1 }`; `appointmentNo` also has a unique index.
+
+### Seed doctor profiles
+
+From `backend`, run:
+
+```powershell
+npm run seed
+```
+
+The idempotent seed creates or updates three profiles: Dr. Rahul Sharma
+(Cardiologist, ₹800, available), Dr. Priya Patel (Dermatologist, ₹600,
+available), and Dr. Amit Shah (Orthopedic, ₹500, unavailable). It also creates
+linked doctor-role user records with random, undisclosed passwords so each
+profile satisfies the Task 3 authentication relationship. Use the existing
+`npm run seed:doctor` command with the documented environment variables when
+you need a doctor account whose password you can use to test doctor login.
+
+### Booking and appointment rules
+
+- Booking validates the ObjectId, doctor existence and availability, date,
+  visit type and time slot. Invalid/nonexistent doctor IDs or unavailable
+  doctors return HTTP `400`; an already-booked non-cancelled slot returns
+  HTTP `409`.
+- The server ignores a client-supplied fee. In-person costs 100% of the
+  doctor's fee; video costs 80%, rounded to the nearest rupee.
+- Dates are stored at UTC midnight. Cancelled appointments do not block
+  booking that doctor/date/time slot again.
+- Only the owning patient can cancel, and only while status is `booked`.
+  A different patient receives `403`; an appointment that is not `booked`
+  receives `400`.
+- Only the assigned doctor can advance status, and only in sequence:
+  `booked → checked-in → in-consultation → completed`. Skips, backwards
+  transitions, and changes after completion/cancellation return `400`.
+- `GET /appointments/my` filters with the authenticated patient ID, populates
+  doctor name/specialization, and sorts by appointment date descending.
+
+### Task 4 verification
+
+Run `npm test` and `npm run build` from `backend`. The model tests cover the
+10-digit phone constraint, consultation fee bounds, defaults, timestamps, and
+required indexes. The API flow was also exercised against an isolated local
+MongoDB test database; it was dropped after testing.
+
+| API check | Observed HTTP result |
+| --- | ---: |
+| Book in-person appointment | `201` |
+| Book video appointment and calculate 80% fee | `201` |
+| Book with an unavailable doctor | `400` |
+| Book an occupied slot | `409` |
+| Cancel a booked appointment | `200` |
+| Rebook the cancelled slot | `201` |
+| Cancel another patient's appointment | `403` |
+| Cancel an appointment outside `booked` status | `400` |
+| Skip a status transition | `400` |
+| Complete all sequential doctor status transitions | `200` each |
+| Register with an invalid phone number (Mongoose validation) | `400` |
+
+Example invalid-phone response (the exact message is returned by Mongoose):
+
+```json
+{
+  "success": false,
+  "message": "User validation failed: phone: Phone number must contain exactly 10 digits."
+}
+```
+
+An out-of-range consultation fee is also rejected by the Doctor schema's
+Mongoose validators; the automated model test verifies both the lower and
+upper bounds.
 
 ## Task 2: performance measurements
 

@@ -20,8 +20,8 @@ async function createDoctor() {
   if (password.length < 8) {
     throw new Error('DOCTOR_PASSWORD must be at least 8 characters long.');
   }
-  if (!Number.isFinite(consultationFee) || consultationFee < 0) {
-    throw new Error('DOCTOR_CONSULTATION_FEE must be a non-negative number.');
+  if (!Number.isFinite(consultationFee) || consultationFee < 100 || consultationFee > 5000) {
+    throw new Error('DOCTOR_CONSULTATION_FEE must be between 100 and 5000.');
   }
 
   await connectDatabase();

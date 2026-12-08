@@ -39,10 +39,10 @@ async function createAppointment(req, res) {
   const doctor = await Doctor.findById(doctorId);
 
   if (!doctor) {
-    throw createHttpError(404, 'Doctor not found.');
+    throw createHttpError(400, 'Doctor not found.');
   }
   if (!doctor.isAvailable) {
-    throw createHttpError(409, 'This doctor is not currently accepting appointments.');
+    throw createHttpError(400, 'This doctor is not currently accepting appointments.');
   }
 
   const existingAppointment = await Appointment.findOne({
@@ -80,7 +80,7 @@ async function createAppointment(req, res) {
 async function getMyAppointments(req, res) {
   const records = await Appointment.find({ patientId: req.user.id })
     .populate('doctorId', 'name specialization')
-    .sort({ date: -1, createdAt: -1 });
+    .sort({ date: -1 });
   const appointments = records.map(getAppointmentResponse);
 
   return res.status(200).json({
@@ -102,7 +102,7 @@ async function cancelAppointment(req, res) {
     throw createHttpError(403, 'You can only cancel your own appointments.');
   }
   if (appointment.status !== 'booked') {
-    throw createHttpError(409, 'Only booked appointments can be cancelled.');
+    throw createHttpError(400, 'Only booked appointments can be cancelled.');
   }
 
   appointment.status = 'cancelled';

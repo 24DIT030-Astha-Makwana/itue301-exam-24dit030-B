@@ -8,6 +8,7 @@
     "dev": "nodemon server.js",
     "build": "node --check server.js",
     "test": "node --test",
+    "seed": "node scripts/seedDoctors.js",
     "seed:doctor": "node scripts/createDoctor.js"
   },
   "dependencies": {
