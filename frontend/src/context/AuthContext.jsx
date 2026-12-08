@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 const AuthContext = createContext(null);
 const STORAGE_KEY = 'medislot-auth';
@@ -45,7 +45,7 @@ function AuthProvider({ children }) {
     }
   }, [auth]);
 
-  function login({ email, role = 'patient' }) {
+  const login = useCallback(({ email, role = 'patient' }) => {
     if (!VALID_ROLES.includes(role)) {
       throw new Error('Choose a valid MediSlot account role.');
     }
@@ -60,12 +60,12 @@ function AuthProvider({ children }) {
       token,
       role,
     });
-  }
+  }, []);
 
-  function logout() {
+  const logout = useCallback(() => {
     window.localStorage.removeItem(STORAGE_KEY);
     setAuth(null);
-  }
+  }, []);
 
   return (
     <AuthContext.Provider

@@ -26,3 +26,10 @@ export function formatCurrency(amount) {
     maximumFractionDigits: 0,
   }).format(Number.isFinite(Number(amount)) ? Number(amount) : 0);
 }
+
+export function filterAppointments(appointments, status, visitType) {
+  return appointments.filter((appointment) => (
+    (status === 'all' || appointment.status === status)
+    && (visitType === 'all' || appointment.visitType === visitType)
+  ));
+}

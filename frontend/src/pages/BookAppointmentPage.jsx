@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { ArrowRight, CalendarDays, CheckCircle2, Clock3, MapPin, ShieldCheck, Video } from 'lucide-react';
-import { useAppointments } from '../context/AppointmentContext.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { SAMPLE_DOCTORS } from '../data/doctors.js';
+import { apiRequest } from '../services/api.js';
 import { formatCurrency, getPayableFee } from '../utils/appointment.js';
 
 const TIME_SLOTS = ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30'];
@@ -25,29 +25,57 @@ function BookAppointmentPage() {
   const [selectedTimeSlot, setSelectedTimeSlot] = useState('');
   const [visitType, setVisitType] = useState('in-person');
   const [confirmation, setConfirmation] = useState('');
-  const { bookAppointment } = useAppointments();
-  const { user } = useAuth();
+  const [bookingError, setBookingError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { token } = useAuth();
 
   const selectedDoctor = doctors.find((doctor) => doctor.id === selectedDoctorId);
   const payableFee = getPayableFee(selectedDoctor, visitType);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
-    if (!selectedDoctor || !selectedDate || !selectedTimeSlot) return;
+    setBookingError('');
+    setConfirmation('');
 
-    const appointment = bookAppointment({
-      doctorName: selectedDoctor.name,
-      patientName: user?.name || 'Patient',
-      date: selectedDate,
-      timeSlot: selectedTimeSlot,
-      visitType,
-      fee: payableFee,
-    });
-    setConfirmation(`Appointment ${appointment.appointmentNo} is booked. You can view it in My Appointments.`);
+    if (!selectedDoctor || !selectedDate || !selectedTimeSlot) {
+      setBookingError('Please choose a doctor, date and time slot.');
+      return;
+    }
+
+    const doctorId = selectedDoctor._id || selectedDoctor.id;
+    if (!doctorId) {
+      setBookingError('The selected doctor is missing an ID. Please choose another doctor.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const payload = await apiRequest('appointments', {
+        method: 'POST',
+        token,
+        body: {
+          doctorId,
+          date: selectedDate,
+          timeSlot: selectedTimeSlot,
+          visitType,
+        },
+      });
+      const appointment = payload?.appointment ?? payload?.data?.appointment ?? payload?.data ?? payload;
+      if (typeof appointment?.appointmentNo !== 'string' || !appointment.appointmentNo) {
+        throw new Error('The server did not return an appointment number.');
+      }
+
+      setConfirmation(`Appointment ${appointment.appointmentNo} is booked. You can view it in My Appointments.`);
+    } catch (requestError) {
+      setBookingError(requestError instanceof Error ? requestError.message : 'Unable to book your appointment. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   function clearConfirmation() {
-    if (confirmation) setConfirmation('');
+    setConfirmation('');
+    setBookingError('');
   }
 
   return (
@@ -164,9 +192,15 @@ function BookAppointmentPage() {
             </div>
             <div className="summary-fee-row"><span>Payable fee</span><strong>{formatCurrency(payableFee)}</strong></div>
             {visitType === 'video' && <p className="video-discount-note">Video visits are 20% less than an in-person consultation.</p>}
-            <button className="primary-button confirm-button" disabled={!selectedDoctor || !selectedDate || !selectedTimeSlot} type="submit">
-              Confirm Appointment <ArrowRight size={17} />
+            <button
+              aria-busy={isSubmitting}
+              className="primary-button confirm-button"
+              disabled={isSubmitting || !selectedDoctor || !selectedDate || !selectedTimeSlot}
+              type="submit"
+            >
+              {isSubmitting ? 'Booking…' : 'Confirm Appointment'} <ArrowRight size={17} />
             </button>
+            {bookingError && <p aria-live="polite" className="form-message" role="alert">{bookingError}</p>}
             {confirmation && <p aria-live="polite" className="confirmation-message"><CheckCircle2 size={17} />{confirmation}</p>}
             <div className="summary-secure-note"><ShieldCheck size={15} /><span>No payment is collected at this step.</span></div>
           </section>

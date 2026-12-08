@@ -17,6 +17,8 @@ function AppointmentCard({
   visitType,
   status,
   fee,
+  appointmentId,
+  isCancelling = false,
   onCancel,
 }) {
   const normalizedStatus = typeof status === 'string' ? status.toLowerCase() : '';
@@ -47,8 +49,14 @@ function AppointmentCard({
         {visitType === 'video' && <span className="video-tag"><Video size={12} />VIDEO</span>}
         <strong className="appointment-fee">{fee === undefined || fee === null ? '—' : formatCurrency(fee)}</strong>
         {normalizedStatus === 'booked' && (
-          <button className="text-button cancel-button" onClick={() => onCancel?.(appointmentNo)} type="button">
-            Cancel appointment
+          <button
+            aria-busy={isCancelling}
+            className="text-button cancel-button"
+            disabled={isCancelling}
+            onClick={() => onCancel?.(appointmentId)}
+            type="button"
+          >
+            {isCancelling ? 'Cancelling…' : 'Cancel appointment'}
           </button>
         )}
       </div>
