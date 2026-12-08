@@ -13,6 +13,18 @@ function getSafeUser(user) {
   };
 }
 
+function signAuthToken(user) {
+  if (!process.env.JWT_SECRET) {
+    throw createHttpError(500, 'JWT_SECRET is not configured.');
+  }
+
+  return jwt.sign(
+    { id: String(user._id), role: user.role },
+    process.env.JWT_SECRET,
+    { expiresIn: '1h' },
+  );
+}
+
 async function register(req, res) {
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const name = typeof body.name === 'string' ? body.name.trim() : '';
@@ -45,10 +57,12 @@ async function register(req, res) {
     role: 'patient',
   });
 
+  const token = signAuthToken(user);
+
   return res.status(201).json({
     success: true,
     message: 'Patient registered successfully.',
-    data: { user: getSafeUser(user) },
+    data: { token, user: getSafeUser(user) },
   });
 }
 
@@ -66,15 +80,7 @@ async function login(req, res) {
     throw createHttpError(401, 'Invalid email or password.');
   }
 
-  if (!process.env.JWT_SECRET) {
-    throw createHttpError(500, 'JWT_SECRET is not configured.');
-  }
-
-  const token = jwt.sign(
-    { id: String(user._id), role: user.role },
-    process.env.JWT_SECRET,
-    { expiresIn: '1h' },
-  );
+  const token = signAuthToken(user);
 
   return res.status(200).json({
     success: true,
@@ -83,4 +89,17 @@ async function login(req, res) {
   });
 }
 
-module.exports = { login, register };
+async function getMe(req, res) {
+  const user = await User.findById(req.user.id);
+  if (!user) {
+    throw createHttpError(401, 'User account no longer exists.');
+  }
+
+  return res.status(200).json({
+    success: true,
+    message: 'Profile fetched successfully.',
+    data: { user: getSafeUser(user) },
+  });
+}
+
+module.exports = { getMe, login, register };

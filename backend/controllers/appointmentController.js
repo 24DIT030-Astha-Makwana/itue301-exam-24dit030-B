@@ -14,7 +14,12 @@ const VISIT_STATUS_TARGETS = Object.values(NEXT_VISIT_STATUS);
 
 function getAppointmentResponse(appointment) {
   const record = appointment.toObject();
-  const populatedDoctor = record.doctorId;
+  const populatedDoctor = record.doctorId && typeof record.doctorId === 'object' && record.doctorId.name
+    ? record.doctorId
+    : null;
+  const populatedPatient = record.patientId && typeof record.patientId === 'object' && record.patientId.name
+    ? record.patientId
+    : null;
 
   return {
     ...record,
@@ -25,6 +30,16 @@ function getAppointmentResponse(appointment) {
         specialization: populatedDoctor.specialization,
       }
       : null,
+    ...(populatedPatient
+      ? {
+        patient: {
+          _id: String(populatedPatient._id),
+          name: populatedPatient.name,
+          email: populatedPatient.email,
+          phone: populatedPatient.phone,
+        },
+      }
+      : {}),
   };
 }
 
@@ -87,7 +102,7 @@ async function createAppointment(req, res) {
 async function getMyAppointments(req, res) {
   const records = await Appointment.find({ patientId: req.user.id })
     .populate('doctorId', 'name specialization')
-    .sort({ date: -1 });
+    .sort({ date: -1, timeSlot: 1 });
   const appointments = records.map(getAppointmentResponse);
 
   return res.status(200).json({
@@ -95,6 +110,57 @@ async function getMyAppointments(req, res) {
     message: 'Appointments fetched successfully.',
     data: { appointments },
     appointments,
+  });
+}
+
+async function getDoctorAppointments(req, res) {
+  const doctor = await Doctor.findOne({ userId: req.user.id });
+  if (!doctor) {
+    throw createHttpError(404, 'Doctor profile not found.');
+  }
+
+  const records = await Appointment.find({ doctorId: doctor._id })
+    .populate('patientId', 'name email phone')
+    .populate('doctorId', 'name specialization')
+    .sort({ date: 1, timeSlot: 1 });
+  const appointments = records.map(getAppointmentResponse);
+
+  return res.status(200).json({
+    success: true,
+    message: 'Doctor appointments fetched successfully.',
+    data: { appointments },
+    appointments,
+  });
+}
+
+async function getBookedSlots(req, res) {
+  const { doctorId, date } = req.query || {};
+  if (typeof doctorId !== 'string' || !mongoose.isValidObjectId(doctorId)) {
+    throw createHttpError(400, 'doctorId must be a valid MongoDB ObjectId.');
+  }
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    throw createHttpError(400, 'date must be a valid date in YYYY-MM-DD format.');
+  }
+
+  const appointmentDate = new Date(`${date}T00:00:00.000Z`);
+  if (Number.isNaN(appointmentDate.getTime()) || appointmentDate.toISOString().slice(0, 10) !== date) {
+    throw createHttpError(400, 'date must be a valid calendar date.');
+  }
+
+  const existing = await Appointment.find({
+    doctorId,
+    date: appointmentDate,
+    status: { $ne: 'cancelled' },
+  })
+    .select('timeSlot -_id')
+    .lean();
+
+  const bookedSlots = existing.map((item) => item.timeSlot);
+
+  return res.status(200).json({
+    success: true,
+    message: 'Slot availability fetched successfully.',
+    data: { bookedSlots },
   });
 }
 
@@ -150,6 +216,7 @@ async function updateAppointmentStatus(req, res) {
   appointment.status = status;
   await appointment.save();
   await appointment.populate('doctorId', 'name specialization');
+  await appointment.populate('patientId', 'name email phone');
 
   return res.status(200).json({
     success: true,
@@ -161,6 +228,8 @@ async function updateAppointmentStatus(req, res) {
 module.exports = {
   cancelAppointment,
   createAppointment,
+  getBookedSlots,
+  getDoctorAppointments,
   getMyAppointments,
   updateAppointmentStatus,
 };

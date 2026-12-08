@@ -39,6 +39,30 @@ async function getDoctors(_req, res) {
   });
 }
 
+function serializeDoctor(doctor) {
+  return {
+    _id: String(doctor._id),
+    id: String(doctor._id),
+    name: doctor.name,
+    specialization: doctor.specialization,
+    consultationFee: doctor.consultationFee,
+    isAvailable: doctor.isAvailable,
+  };
+}
+
+async function getMyDoctorProfile(req, res) {
+  const doctor = await Doctor.findOne({ userId: req.user.id }).lean();
+  if (!doctor) {
+    throw createHttpError(404, 'Doctor profile not found.');
+  }
+
+  return res.status(200).json({
+    success: true,
+    message: 'Doctor profile fetched successfully.',
+    data: { doctor: serializeDoctor(doctor) },
+  });
+}
+
 async function toggleAvailability(req, res) {
   const { id } = req.params;
   if (!mongoose.isValidObjectId(id)) {
@@ -61,16 +85,9 @@ async function toggleAvailability(req, res) {
     success: true,
     message: 'Doctor availability updated.',
     data: {
-      doctor: {
-        _id: String(doctor._id),
-        id: String(doctor._id),
-        name: doctor.name,
-        specialization: doctor.specialization,
-        consultationFee: doctor.consultationFee,
-        isAvailable: doctor.isAvailable,
-      },
+      doctor: serializeDoctor(doctor),
     },
   });
 }
 
-module.exports = { getDoctors, toggleAvailability };
+module.exports = { getDoctors, getMyDoctorProfile, toggleAvailability };

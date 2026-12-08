@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { filterAppointments, formatAppointmentDate, getPayableFee } from './appointment.js';
+import {
+  filterAppointments,
+  formatAppointmentDate,
+  getInitials,
+  getLocalDateInputValue,
+  getPayableFee,
+} from './appointment.js';
 
 test('formats appointment dates as DD/MM/YYYY without shifting the calendar day', () => {
   assert.equal(formatAppointmentDate('2026-12-08'), '08/12/2026');
@@ -25,4 +31,11 @@ test('combines appointment status and visit type filters', () => {
   assert.deepEqual(filterAppointments(appointments, 'booked', 'video'), [appointments[0]]);
   assert.deepEqual(filterAppointments(appointments, 'all', 'video'), [appointments[0], appointments[2]]);
   assert.deepEqual(filterAppointments(appointments, 'all', 'all'), appointments);
+});
+
+test('extracts doctor and patient initials and formats local date input strings', () => {
+  assert.equal(getInitials('Dr. Rahul Sharma'), 'RS');
+  assert.equal(getInitials('Aarav'), 'AA');
+  assert.equal(getInitials('', 'DR'), 'DR');
+  assert.equal(getLocalDateInputValue(new Date(2026, 11, 8)), '2026-12-08');
 });

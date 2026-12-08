@@ -12,8 +12,25 @@ const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 
 const app = express();
 
+const allowedOrigins = new Set(
+  [
+    ...(process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',').map((origin) => origin.trim()) : []),
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+  ].filter(Boolean),
+);
+
 app.use(requestLogger);
-app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173' }));
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.has(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+  }),
+);
 app.use(express.json({ limit: '20kb' }));
 
 function healthCheck(_req, res) {

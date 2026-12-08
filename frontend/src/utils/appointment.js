@@ -1,3 +1,28 @@
+export function getLocalDateInputValue(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function addDaysToLocalDate(days) {
+  const target = new Date();
+  target.setDate(target.getDate() + days);
+  return getLocalDateInputValue(target);
+}
+
+export function getInitials(name, fallback = 'MS') {
+  if (typeof name !== 'string' || !name.trim()) return fallback;
+  const parts = name
+    .trim()
+    .replace(/^Dr\.?\s+/i, '')
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return fallback;
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export function formatAppointmentDate(value) {
   if (!value) return '—';
 
