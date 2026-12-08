@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Appointment = require('../models/Appointment');
 const Doctor = require('../models/Doctor');
+const appointmentEvents = require('../events/appointmentEvents');
 const createHttpError = require('../utils/createHttpError');
 const generateAppointmentNo = require('../utils/generateAppointmentNo');
 
@@ -66,6 +67,12 @@ async function createAppointment(req, res) {
     timeSlot,
     visitType,
     fee,
+  });
+  appointmentEvents.emit('appointment-booked', {
+    appointmentNo: appointment.appointmentNo,
+    doctorName: doctor.name,
+    date: appointment.date,
+    timeSlot: appointment.timeSlot,
   });
   await appointment.populate('doctorId', 'name specialization');
 

@@ -7,6 +7,7 @@ const authRoutes = require('./routes/authRoutes');
 const doctorRoutes = require('./routes/doctorRoutes');
 const appointmentRoutes = require('./routes/appointmentRoutes');
 const requestLogger = require('./middleware/requestLogger');
+const registerReminderListener = require('./listeners/reminderListener');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 
 const app = express();
@@ -37,6 +38,7 @@ async function startServer() {
   }
 
   await connectDatabase();
+  registerReminderListener();
 
   const port = Number(process.env.PORT) || 5000;
   return app.listen(port, () => {

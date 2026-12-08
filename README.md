@@ -315,6 +315,99 @@ An out-of-range consultation fee is also rejected by the Doctor schema's
 Mongoose validators; the automated model test verifies both the lower and
 upper bounds.
 
+## Task 5: caching and asynchronous reminders
+
+### Doctor response cache
+
+`node-cache` is already listed in `backend/package.json` and installed from the
+backend lockfile. Run `npm install` from `backend` to restore dependencies.
+`GET /api/v1/doctors` caches the existing response data under `doctors:all`
+for 60 seconds. A MongoDB fetch returns `X-Cache: MISS`; a cached response
+returns `X-Cache: HIT` with the same JSON shape and doctor data. The doctor
+availability endpoint deletes only this cache key after its MongoDB update
+succeeds, so the next doctors request is a fresh `MISS`.
+
+Install dependencies and run the backend from a PowerShell terminal:
+
+```powershell
+cd .\backend
+npm install
+npm run dev
+```
+
+Use `npm start` instead to run without nodemon.
+
+### Measured cache response times
+
+These are actual local loopback measurements from the Node.js `fetch` client,
+including response-body download. The cache key was deleted before each MISS
+and left intact for the HIT requests. Postman timings can differ with machine,
+network and MongoDB load.
+
+| Request | Cache Status | Response Time |
+| --- | --- | ---: |
+| 1 | MISS | 61.33 ms |
+| 2 | MISS | 9.36 ms |
+| 3 | MISS | 5.78 ms |
+| 4 | HIT | 3.42 ms |
+| 5 | HIT | 2.26 ms |
+| 6 | HIT | 2.64 ms |
+| Average MISS | — | 25.49 ms |
+| Average HIT | — | 2.77 ms |
+
+In this local run the average HIT was about 9.2 times faster. The first
+database read was cold and raised the MISS average; these development
+measurements are illustrative, not production benchmarks.
+
+To reproduce with Postman, start the backend and send `GET
+http://localhost:5000/api/v1/doctors`. Check `X-Cache` in response headers.
+Restart the backend before each of three MISS measurements to clear its
+in-memory cache. For the HIT measurements, make one unrecorded warm-up request
+after a restart, then record the next three requests without restarting.
+Log in as a doctor and send `PATCH /api/v1/doctors/:id` to toggle availability;
+the following GET should be MISS, and the next should be HIT.
+
+### Appointment reminder event
+
+`backend/events/appointmentEvents.js` exports one shared `EventEmitter`
+instance. `startServer()` registers the reminder listener once. After a booking
+is saved, the controller emits `appointment-booked` with the appointment
+number, doctor name, date and time slot. The listener logs timestamped
+`[REMINDER] start` and `[REMINDER] done` lines, with a two-second simulated SMS
+delay and error handling. It does not call an SMS provider, and the controller
+does not await the listener.
+
+The booking flow was tested against the isolated local MongoDB test database.
+The client received HTTP `201` in `21.46 ms` (the request logger recorded
+`20ms`). Actual captured log timestamps:
+
+```text
+[2026-12-08T09:41:59.790Z] [REMINDER] start appointmentNo=MS-1796722919787-69A39F5F23B6 doctor="Dr. Rahul Sharma" date=2026-12-11 timeSlot=09:00
+[2026-12-08T09:41:59.798Z] [POST] [/api/v1/appointments] [201] [20ms]
+[2026-12-08T09:42:01.797Z] [REMINDER] done appointmentNo=MS-1796722919787-69A39F5F23B6 doctor="Dr. Rahul Sharma" date=2026-12-11 timeSlot=09:00
+```
+
+The response log precedes reminder completion by about two seconds. A failed
+booking emitted no reminder, and the listener-count check confirmed only one
+registered reminder listener.
+
+To reproduce in Postman, register and log in as a patient, then POST
+`/api/v1/appointments` with an available doctor ID, a future date, a valid time
+slot and a visit type. Keep the backend terminal visible: expect HTTP `201`,
+then `[REMINDER] start`, the POST response log, and `[REMINDER] done` about
+two seconds later.
+
+### Scaling Analysis: Multi-Instance Deployment
+
+Multiple backend instances can run behind a load balancer, but each instance's
+`node-cache` is local, so cached doctor availability can differ between them.
+The in-process `EventEmitter` also delivers reminders only within the process
+that handled the booking.
+Concurrent slot checks across instances can race; database-level unique
+constraints or atomic booking logic should prevent double bookings.
+Redis can replace the local cache, while BullMQ, RabbitMQ or Kafka can deliver
+distributed reminder jobs/events.
+
 ## Task 2: performance measurements
 
 Measured with `npm run build` using the same final source; the “before” row was
